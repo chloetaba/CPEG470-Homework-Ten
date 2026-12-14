@@ -73,6 +73,9 @@ app.get("/", (_req, res) => {
   res.type("html").send(page(null, null));
 });
 
+// Security Defect Here: the host parameter is not sanitized before being passed to the exec function 
+// which can lead to command injection vulnerabilities. 
+// An attacker can execute commands on the server by providing a crafted host value.
 app.post("/", (req, res) => {
   const host = String(req.body.host || "").trim();
   if (!host) {
