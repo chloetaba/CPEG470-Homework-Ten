@@ -1,5 +1,5 @@
 const express = require("express");
-const { execFile } = require("child_process");
+const { spawn } = require("child_process");
 const net = require("net");
 const path = require("path");
 const fs = require("fs");
@@ -90,9 +90,6 @@ app.get("/", (_req, res) => {
   res.type("html").send(page(null, null));
 });
 
-// REVISION MADE HERE
-// Checks if the host is valid and pings it, returning the result in an HTML page.
-// if it's not valid, returns an error message in the HTML page.
 app.post("/", (req, res) => {
   const host = String(req.body.host || "").trim();
   if (!host) {
@@ -101,9 +98,23 @@ app.post("/", (req, res) => {
   if (!isValidHost(host)) {
     return res.status(400).type("html").send(page("Enter a valid hostname or IP address.", null));
   }
-  execFile("ping", ["-c", "1", "-W", "2", host], { timeout: 4000, shell: false }, (err, stdout, stderr) => {
-    const detail = (stdout || stderr || (err && err.message) || "no reply").slice(0, 800);
-    const status = err ? "down" : "up";
+
+  const ping = spawn("ping", ["-c", "1", "-W", "2", host], { timeout: 4000, shell: false });
+  let stdout = "";
+  let stderr = "";
+  let spawnError;
+  ping.stdout.on("data", (chunk) => {
+    stdout = (stdout + chunk.toString()).slice(0, 800);
+  });
+  ping.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk.toString()).slice(0, 800);
+  });
+  ping.on("error", (err) => {
+    spawnError = err;
+  });
+  ping.on("close", (code) => {
+    const detail = (stdout || stderr || (spawnError && spawnError.message) || "no reply").slice(0, 800);
+    const status = code === 0 && !spawnError ? "up" : "down";
     res.type("html").send(page(null, { host, status, detail }));
   });
 });
