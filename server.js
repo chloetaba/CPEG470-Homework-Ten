@@ -89,7 +89,10 @@ app.get("/health", (_req, res) => {
 app.get("/", (_req, res) => {
   res.type("html").send(page(null, null));
 });
-
+  
+// Revision Made Here
+// Use spawn to run the ping command with a timeout
+// Ensuring that there' s no shell injection risk by passing the host as an argument
 app.post("/", (req, res) => {
   const host = String(req.body.host || "").trim();
   if (!host) {
