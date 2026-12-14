@@ -1,5 +1,6 @@
 const express = require("express");
-const { exec } = require("child_process");
+const { execFile } = require("child_process");
+const net = require("net");
 const path = require("path");
 const fs = require("fs");
 
@@ -18,6 +19,22 @@ function escapeHtml(value) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function isValidHost(host) {
+  if (net.isIP(host)) {
+    return true;
+  }
+
+  const hostname = host.endsWith(".") ? host.slice(0, -1) : host;
+  if (!hostname || hostname.length > 253) {
+    return false;
+  }
+
+  return hostname.split(".").every((label) =>
+    label.length <= 63 &&
+    /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label)
+  );
 }
 
 function page(error, result) {
@@ -73,15 +90,18 @@ app.get("/", (_req, res) => {
   res.type("html").send(page(null, null));
 });
 
-// Security Defect Here: the host parameter is not sanitized before being passed to the exec function 
-// which can lead to command injection vulnerabilities. 
-// An attacker can execute commands on the server by providing a crafted host value.
+// REVISION MADE HERE
+// Checks if the host is valid and pings it, returning the result in an HTML page.
+// if it's not valid, returns an error message in the HTML page.
 app.post("/", (req, res) => {
   const host = String(req.body.host || "").trim();
   if (!host) {
     return res.status(400).type("html").send(page("Host is required.", null));
   }
-  exec(`ping -c 1 -W 2 ${host}`, { timeout: 4000 }, (err, stdout, stderr) => {
+  if (!isValidHost(host)) {
+    return res.status(400).type("html").send(page("Enter a valid hostname or IP address.", null));
+  }
+  execFile("ping", ["-c", "1", "-W", "2", host], { timeout: 4000, shell: false }, (err, stdout, stderr) => {
     const detail = (stdout || stderr || (err && err.message) || "no reply").slice(0, 800);
     const status = err ? "down" : "up";
     res.type("html").send(page(null, { host, status, detail }));
@@ -89,6 +109,10 @@ app.post("/", (req, res) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Reach listening on ${port}`);
-});
+if (require.main === module) {
+  app.listen(port, "0.0.0.0", () => {
+    console.log(`Reach listening on ${port}`);
+  });
+}
+
+module.exports = { isValidHost };
